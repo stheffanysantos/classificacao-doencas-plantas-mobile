@@ -1,0 +1,431 @@
+\documentclass[12pt]{article}
+
+\usepackage{sbc-template}
+\usepackage{graphicx,url}
+\usepackage[brazil]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{placeins}
+
+\sloppy
+
+\title{Classificação de Doenças Foliares em Dispositivos Móveis: Um Estudo Comparativo entre CNN e MobileNetV2}
+
+\author{Stheffany da Cruz Santos\inst{1}}
+
+\address{Universidade Tiradentes (UNIT)\\
+  CEP 49032-490 -- Aracaju -- SE -- Brazil
+  \email{stheffany.cruz@souunit.com.br}
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{resumo}
+  Pequenos produtores muitas vezes não diagnosticam doenças foliares a tempo, por falta de
+  acesso a especialistas e conectividade estável. Avaliamos a viabilidade de CNNs leves para
+  diagnóstico offline em smartphones, comparando uma CNN do zero com uma MobileNetV2 via transfer
+  learning no PlantVillage (batata, pimentão e milho, 9 classes), em duas rodadas de treino (15 e
+  50 épocas). Na rodada inicial, a MobileNetV2 venceu (96,60\% contra 93,61\%), 13,7 vezes menor
+  (9,30~MB contra 127,88~MB); na estendida, o baseline assumiu a liderança (97,83\% contra
+  95,95\%). Ainda assim, a MobileNetV2 quantizada ocupa apenas 2,42~MB, mais de 50 vezes menor
+  que o baseline, mantendo 94,00\% de acurácia, confirmando a viabilidade de modelos compactos
+  para smartphones comuns mesmo quando não são os de maior acurácia bruta.
+
+  \vspace{1mm}
+  \noindent
+  \textbf{Palavras-chave:} redes neurais convolucionais, MobileNetV2, aprendizado por
+  transferência, computação móvel, agricultura de precisão, TensorFlow Lite.
+\end{resumo}
+
+\begin{abstract}
+  Smallholder farmers often cannot diagnose plant diseases in time, due to limited access to
+  specialists and unstable connectivity. We evaluate the feasibility of lightweight CNNs for
+  offline mobile diagnosis, comparing a CNN from scratch with a MobileNetV2 via transfer learning
+  on PlantVillage (potato, bell pepper and corn, 9 classes), across two training rounds (15 and
+  50 epochs). In the initial round, MobileNetV2 won (96.60\% versus 93.61\%), 13.7 times smaller
+  (9.30~MB versus 127.88~MB); in the extended round, the baseline took the lead (97.83\% versus
+  95.95\%). Even so, the quantized MobileNetV2 occupies only 2.42~MB, over 50 times smaller than
+  the baseline, keeping 94.00\% accuracy, confirming that compact models for common smartphones
+  are viable even when not the highest-raw-accuracy option.
+
+  \vspace{1mm}
+  \noindent
+  \textbf{Keywords:} convolutional neural networks, MobileNetV2, transfer learning, mobile
+  computing, precision agriculture, TensorFlow Lite.
+\end{abstract}
+
+\section{Introdução}
+
+Doenças foliares causam perdas significativas de produtividade agrícola, e seu reconhecimento
+tardio agrava o prejuízo: a literatura indica perdas superiores a 50\% em algumas culturas, sendo
+mais de 80\% da produção agrícola em países em desenvolvimento gerada por pequenos produtores. Para
+esse público, o diagnóstico costuma depender de observação visual empírica, já que o acesso a
+agrônomos é caro, lento ou indisponível em regiões rurais remotas. Ao mesmo tempo, o telefone
+celular já é um equipamento presente na rotina da maioria desses produtores, diferente de um drone
+ou de acesso constante à internet de alta velocidade.
+
+A literatura de visão computacional aplicada à agricultura já demonstrou que redes convolucionais
+atingem acurácia próxima a 99\% em bases de imagens controladas \cite{mohanty2016}. Entretanto,
+grande parte dos trabalhos recentes concentra esforço em cobertura de área extensa via drone, com
+arquiteturas pesadas e, por vezes, processamento em nuvem \cite{albattah2022, slimani2023}, cenário
+de difícil acesso para pequenos produtores sem drones ou GPUs em campo. Este trabalho parte de uma
+premissa distinta: avalia-se a viabilidade de classificar doenças foliares inteiramente offline em
+um smartphone comum, já que o treino exige conectividade apenas uma vez (fora do campo), enquanto
+a inferência ocorre no próprio aparelho, desde que o modelo seja leve o suficiente. O código-fonte
+completo está disponível publicamente\footnote{% TODO: substituir
+  pela URL real do repositório GitHub. \url{https://github.com/USUARIO/REPOSITORIO}}.
+
+O objetivo deste artigo é comparar uma CNN simples treinada do zero com uma arquitetura leve
+(MobileNetV2, via transfer learning), avaliando o \textit{trade-off} entre acurácia, parâmetros e
+tamanho de armazenamento, inclusive após quantização int8 para TensorFlow Lite, em três culturas
+comuns entre pequenos produtores (batata, pimentão e milho, 9 classes) do PlantVillage. As
+principais contribuições são: (i) comparação empírica entre um modelo convolucional raso e um com
+transferência de aprendizado, repetida em duas rodadas (15 e 50 épocas) para verificar
+estabilidade; (ii) quantificação do custo, em acurácia, de três etapas de compressão; (iii)
+registro do consumo de CPU, memória e GPU durante o treinamento; e (iv) discussão honesta das
+limitações de deployment real em hardware móvel.
+
+O restante deste artigo está organizado da seguinte forma: Seção 2, trabalhos relacionados; Seção
+3, fundamentação teórica; Seção 4, metodologia; Seção 5, resultados; Seção 6, discussão e
+limitações; Seção 7, conclusão e trabalhos futuros.
+
+\section{Trabalhos Relacionados}
+
+O dataset PlantVillage foi introduzido por \cite{mohanty2016}, que treinaram uma CNN para 14
+espécies e 26 doenças, atingindo 99,35\% de acurácia e já apontando para diagnóstico assistido por
+smartphone em escala global. Trabalhos subsequentes voltaram-se a arquiteturas leves compatíveis
+com deployment móvel: \cite{balaetal2025} utilizaram a MobileNetV2 sobre o PlantVillage,
+destacando o equilíbrio entre eficiência e acurácia; \cite{riansyah2025} desenvolveram um
+classificador Android de doenças de tomate com MobileNetV2, argumentando que exame laboratorial
+pode ser caro ou indisponível em comunidades agrícolas pequenas; e \cite{reda2022}, no sistema
+AgroAId, compararam quatro CNNs leves com diferentes estratégias de transfer learning, embutindo
+o modelo final em TensorFlow Lite.
+
+Quanto à comparação entre modelos do zero e com transfer learning, \cite{chetikaneni} concluíram
+que o transfer learning superou a CNN do zero em treinamento curto, resultado consistente com a
+rodada inicial (15 épocas) deste trabalho, embora aqui essa vantagem se inverta com treino
+estendido. \cite{karimsony2021} elevaram a acurácia baseline da MobileNetV2 de 97,27\% para
+99,30\% com pré-processamento (CLAHE) e augmentation.
+
+Quanto à quantização para borda (\textit{edge}), \cite{kethineni2025} argumentam que
+classificadores de doença são tipicamente hospedados na nuvem, introduzindo latência e risco de
+dados sensíveis, e relatam compressão de até 671 vezes combinando \textit{ensemble learning},
+destilação e quantização. \cite{guan2023} observam que CNNs leves podem perder acurácia frente a
+arquiteturas maiores, trade-off que este trabalho quantifica e que se mostrou sensível ao número
+de épocas. Por fim, frente à literatura de monitoramento por drone \cite{slimani2023,albattah2022},
+que prioriza cobertura de área com arquiteturas pesadas, este artigo ocupa o extremo oposto:
+maximiza acessibilidade, assumindo que o produtor já possui um smartphone, mas não necessariamente
+um drone.
+
+\section{Fundamentação Teórica}
+
+\subsection{Redes Neurais Convolucionais}
+
+CNNs são redes neurais profundas especializadas em dados com estrutura em grade, como imagens.
+Sua operação fundamental é a convolução, em que um filtro (\textit{kernel}) de pesos aprendíveis
+desliza sobre a imagem, produzindo mapas de características que capturam padrões locais (bordas,
+texturas) e, em camadas mais profundas, estruturas semânticas mais complexas. Camadas de
+\textit{pooling} reduzem a dimensionalidade espacial e o custo computacional entre convoluções, e
+camadas densas finais realizam a classificação, geralmente via \textit{softmax}.
+
+\subsection{Transfer Learning e MobileNetV2}
+
+O \textit{transfer learning} reaproveita os pesos de um modelo pré-treinado em uma base massiva
+(tipicamente ImageNet), sob a premissa de que características de baixo e médio nível (bordas,
+texturas) são transferíveis entre domínios. Na prática, congela-se a base convolucional
+pré-treinada e treina-se apenas uma nova camada classificadora (``cabeça'') para o problema-alvo.
+
+A MobileNetV2 \cite{sandler2018} é projetada para dispositivos com recursos limitados, como
+smartphones. Sua inovação central é a convolução separável em profundidade
+(\textit{depthwise separable convolution}), que decompõe uma convolução tradicional em uma etapa
+\textit{depthwise} (por canal) seguida de uma \textit{pointwise} ($1\times1$), reduzindo
+drasticamente o número de multiplicações. A arquitetura introduz ainda blocos residuais
+invertidos (\textit{inverted residuals}), que preservam informação mesmo em representações
+intermediárias de baixa dimensionalidade.
+
+\subsection{Quantização e TensorFlow Lite}
+
+TensorFlow Lite (TFLite) converte um modelo treinado em formato compacto para execução em
+hardware limitado. A \textbf{quantização} reduz a precisão numérica dos pesos (tipicamente de
+float32 para int8), diminuindo o tamanho do arquivo em até 4 vezes e acelerando a inferência, ao
+custo de uma pequena perda de acurácia. Neste trabalho, utilizou-se a quantização dinâmica padrão
+do TensorFlow (\texttt{tf.lite.Optimize.DEFAULT}), mantendo as ativações em ponto flutuante.
+
+\section{Metodologia}
+
+\subsection{Dataset}
+
+Utilizou-se o PlantVillage, repositório aberto com 54.306 imagens de folhas saudáveis e doentes,
+distribuídas originalmente em 38 classes cobrindo 14 espécies de cultura \cite{mohanty2016}. Para
+este trabalho, o dataset foi filtrado para três culturas comuns entre pequenos produtores
+(batata, pimentão e milho), resultando em 9 classes, listadas na Tabela~\ref{tab:classes}. O
+dataset foi carregado via TensorFlow Datasets (\texttt{tfds.load('plant\_village')}) e dividido em
+80\% treino / 20\% teste, resultando em 6.773 imagens de treino e 1.705 de teste após o filtro das
+classes de interesse.
+
+\begin{table}[H]
+  \centering
+  \caption{Classes selecionadas do PlantVillage}
+  \label{tab:classes}
+  \begin{tabular}{ll}
+    \toprule
+    \textbf{Cultura} & \textbf{Classes} \\
+    \midrule
+    Batata   & Early blight, Late blight, saudável \\
+    Pimentão & Bacterial spot, saudável \\
+    Milho    & Cercospora/Gray leaf spot, \\
+             & Common rust, Northern Leaf Blight, \\
+             & saudável \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+\FloatBarrier
+
+\subsection{Pré-processamento}
+
+As imagens foram redimensionadas para $224\times224$ pixels (tamanho de entrada padrão da
+MobileNetV2 pré-treinada) e normalizadas para o intervalo $[0,1]$ por meio de um reescalonamento
+(\textit{rescaling}) dos valores de pixel. No conjunto de treino, aplicou-se \textit{data
+augmentation}: espelhamento horizontal aleatório, rotação aleatória de até 15\textdegree, zoom
+aleatório e variação de contraste aleatória, para mitigar \textit{overfitting} e simular
+variações de iluminação e enquadramento mais próximas das encontradas em fotografias de campo,
+tiradas por um produtor com seu próprio celular. Nenhuma técnica de augmentation foi aplicada ao
+conjunto de teste, de modo a preservar uma avaliação fiel ao desempenho em dados não vistos. O
+pipeline de dados foi construído com a API \texttt{tf.data}, utilizando embaralhamento
+(\textit{shuffle}), processamento em lotes (\textit{batch}) de 32 imagens e pré-carregamento
+(\textit{prefetch}) assíncrono para otimizar a utilização do hardware disponível durante o treino.
+
+\subsection{Arquiteturas Comparadas}
+
+Dois modelos foram treinados e comparados sob o mesmo protocolo experimental:
+
+\begin{enumerate}
+  \item \textbf{CNN Baseline}: rede convolucional simples construída do zero, com três blocos de
+    convolução seguidos de \textit{max pooling} (32, 64 e 128 filtros, respectivamente, com
+    kernels $3\times3$ e ativação ReLU), seguidos de uma camada de achatamento
+    (\textit{flatten}), uma camada densa de 128 neurônios com \textit{dropout} de 0,3 para
+    regularização, e uma camada de saída \textit{softmax} com 9 neurônios, um por classe.
+  \item \textbf{MobileNetV2 (transfer learning)}: base convolucional MobileNetV2 pré-treinada no
+    ImageNet, com todos os pesos convolucionais congelados (não treináveis), seguida de uma camada
+    de \textit{Global Average Pooling}, \textit{dropout} de 0,3 e uma camada densa de saída com 9
+    neurônios e ativação \textit{softmax}.
+\end{enumerate}
+
+Ambos os modelos foram compilados com o otimizador Adam e função de perda \textit{sparse
+categorical crossentropy} (adequada para rótulos inteiros não codificados em \textit{one-hot}).
+O treinamento foi conduzido em duas rodadas: uma rodada inicial de 15 épocas, utilizada para
+validar o pipeline experimental completo, e uma segunda rodada, estendida para 50 épocas, para
+verificar se os resultados iniciais se mantinham estáveis com mais tempo de treino. Em ambas as
+rodadas, acompanhou-se acurácia e perda de treino e validação a cada época. Nenhum ajuste fino
+(\textit{fine-tuning}) adicional foi realizado sobre as camadas convolucionais da MobileNetV2
+neste trabalho, o que constitui uma direção natural de melhoria futura.
+
+\subsection{Monitoramento de Recursos, Conversão e Métricas}
+
+Para caracterizar o custo computacional além da contagem de parâmetros, instrumentou-se o treino
+com um \textit{callback} do Keras que registra, ao final de cada época, uso de CPU (\%), RAM (MB)
+e, quando disponível, utilização e memória de GPU, via \texttt{psutil} e \texttt{nvidia-smi}, nas
+épocas 15 e 50. O modelo MobileNetV2 foi convertido para TensorFlow Lite (TFLite) em duas versões:
+sem quantização e com quantização dinâmica int8 (\texttt{tf.lite.Optimize.DEFAULT}); a acurácia do
+modelo quantizado foi reavaliada em 200 imagens do conjunto de teste via
+\texttt{tf.lite.Interpreter}. Para cada modelo, registrou-se número de parâmetros, tamanho em
+disco e acurácia; adicionalmente, gerou-se a matriz de confusão e uma inspeção visual de exemplos
+classificados incorretamente, usadas na análise de erros da Seção 6.
+
+\section{Resultados}
+
+A Tabela~\ref{tab:resultados15} resume a rodada inicial de treinamento (15 épocas).
+
+\begin{table}[H]
+  \centering
+  \caption{Comparação entre os modelos avaliados (rodada inicial, 15 épocas)}
+  \label{tab:resultados15}
+  \begin{tabular}{lccc}
+    \toprule
+    \textbf{Modelo} & \textbf{Parâm.} & \textbf{Tam. (MB)} & \textbf{Acurácia} \\
+    \midrule
+    CNN Baseline          & 11.170.121 & 127,88 & 93,61\% \\
+    MobileNetV2            & 2.269.513  & 9,30   & 96,60\% \\
+    MobileNetV2 Quantizado & 2.269.513  & 2,42   & 93,50\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+\FloatBarrier
+
+Nessa rodada inicial, três observações se destacam. Primeiro, a MobileNetV2 superou o baseline
+tanto em acurácia (+2,99 pontos percentuais) quanto em eficiência: usa cerca de 5 vezes menos
+parâmetros e ocupa 13,7 vezes menos espaço em disco. Segundo, a quantização int8 reduziu o
+tamanho do modelo em mais 3,8 vezes (de 9,30~MB para 2,42~MB), uma redução total de mais de 50
+vezes frente ao baseline, ao custo de apenas 3,10 pontos percentuais de acurácia
+(96,60\% $\rightarrow$ 93,50\%). Terceiro, mesmo após essa compressão, o modelo quantizado
+praticamente empata em acurácia com o baseline não otimizado, apesar de ser aproximadamente 53
+vezes menor em tamanho de arquivo.
+
+Para verificar se esse resultado se mantinha estável, a mesma comparação foi repetida em uma
+segunda rodada, com o treinamento estendido de 15 para 50 épocas. A Tabela~\ref{tab:resultados50}
+apresenta os resultados dessa rodada estendida.
+
+\begin{table}[H]
+  \centering
+  \caption{Comparação entre os modelos avaliados (rodada estendida, 50 épocas)}
+  \label{tab:resultados50}
+  \begin{tabular}{lccc}
+    \toprule
+    \textbf{Modelo} & \textbf{Parâm.} & \textbf{Tam. (MB)} & \textbf{Acurácia} \\
+    \midrule
+    CNN Baseline          & 11.170.121 & 127,88 & 97,83\% \\
+    MobileNetV2            & 2.269.513  & 9,30   & 95,95\% \\
+    MobileNetV2 Quantizado & 2.269.513  & 2,42   & 94,00\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+\FloatBarrier
+
+O resultado da rodada estendida inverte o observado na rodada inicial: com 50 épocas, o CNN
+baseline passou a ter a maior acurácia entre os três modelos (97,83\%), superando a MobileNetV2
+(95,95\%), provavelmente por ter muito mais parâmetros treináveis (11.170.121 contra apenas
+11.529 da MobileNetV2, cuja base está congelada) e precisar de mais épocas para explorar essa
+capacidade. A Seção 6.1 discute por que isso não muda a conclusão sobre viabilidade mobile.
+
+As curvas de acurácia e perda por época (treino e validação) de ambos os modelos na rodada
+estendida de 50 épocas são apresentadas na Figura~\ref{fig:curvas}. Elas mostram que a MobileNetV2
+converge rapidamente nas primeiras épocas e estabiliza seu desempenho, enquanto o baseline, apesar
+de partir de uma acurácia inicial mais baixa, continua melhorando ao longo do treino até
+ultrapassar a MobileNetV2 nas épocas finais, padrão consistente com a inversão de resultado
+observada na Tabela~\ref{tab:resultados50}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.90\textwidth]{figuras/curvas_comparacao.png}
+  \caption{Curvas de acurácia e perda por época (treino e validação) na rodada estendida de 50
+    épocas, CNN Baseline vs.\ MobileNetV2.}
+  \label{fig:curvas}
+\end{figure}
+\FloatBarrier
+
+A matriz de confusão do modelo MobileNetV2 no conjunto de teste e uma amostra de imagens
+classificadas incorretamente são apresentadas e analisadas na Seção 6, junto com a discussão das
+confusões mais frequentes entre classes.
+
+A Tabela~\ref{tab:recursos} apresenta o consumo de recursos computacionais (CPU, memória RAM e
+GPU) registrado nas épocas 15 e 50 do treinamento, para cada modelo avaliado.
+
+\begin{table}[H]
+  \centering
+  \caption{Consumo de recursos computacionais por quantidade de rodadas (épocas)}
+  \label{tab:recursos}
+  \begin{tabular}{lccccc}
+    \toprule
+    \textbf{Modelo} & \textbf{Rodadas} & \textbf{CPU (\%)} & \textbf{RAM (MB)} & \textbf{GPU (\%)} & \textbf{GPU (MB)} \\
+    \midrule
+    CNN Baseline & 15 & 91,1 & 4298,2 & 7,0  & 2175,0 \\
+    CNN Baseline & 50 & 91,1 & 4582,0 & 16,0 & 2175,0 \\
+    MobileNetV2  & 15 & 51,2 & 5285,8 & 28,0 & 2177,0 \\
+    MobileNetV2  & 50 & 68,9 & 5314,1 & 32,0 & 2177,0 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+\FloatBarrier
+
+O consumo de CPU e RAM permaneceu relativamente estável entre as épocas 15 e 50 para ambos os
+modelos, já que cada medição reflete o uso instantâneo ao final de uma época, não um acúmulo. A
+utilização de GPU aumentou discretamente em ambos (7,0\%$\rightarrow$16,0\% no baseline;
+28,0\%$\rightarrow$32,0\% na MobileNetV2), possivelmente refletindo carga de outros processos do
+ambiente compartilhado do Colab. A MobileNetV2 usa menos CPU que o baseline (que depende
+inteiramente dela para o \textit{data augmentation} e o forward/backward pass), mas ocupa mais
+RAM, provavelmente pelo custo de manter a base pré-treinada carregada mesmo congelada.
+
+\section{Discussão}
+
+\subsection{Trade-off Tamanho vs.\ Acurácia}
+
+Os resultados das duas rodadas, em conjunto, sustentam a hipótese central deste trabalho de forma
+mais robusta do que uma única rodada permitiria: é possível obter um modelo compacto o suficiente
+para um smartphone comum sem abrir mão de acurácia competitiva, independentemente de qual modelo
+seja o mais acurado em um dado regime de treinamento. Mesmo quando o baseline supera a MobileNetV2
+em acurácia bruta, como ocorreu na rodada estendida (97,83\% contra 95,95\%), essa vantagem não se
+traduz em viabilidade prática: seus 127,88~MB permanecem muito acima do razoável para distribuir e
+executar offline em um smartphone comum. Na rodada de 50 épocas, a perda de apenas 1,95 ponto
+percentual causada pela quantização da MobileNetV2 (95,95\%~$\rightarrow$~94,00\%) é pequena
+frente ao ganho de quase 53 vezes em redução de tamanho frente ao baseline (2,42~MB contra
+127,88~MB), reforçando achados semelhantes na literatura, como os de \cite{kethineni2025} e
+\cite{karimsony2021}.
+
+\subsection{Análise dos Erros Mais Comuns}
+
+A matriz de confusão (Figura~\ref{fig:matriz}) permite identificar quais pares de classe o modelo
+mais confunde.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\textwidth]{figuras/matriz_confusao.png}
+  \caption{Matriz de confusão do modelo MobileNetV2 no conjunto de teste.}
+  \label{fig:matriz}
+\end{figure}
+\FloatBarrier
+
+Em culturas como batata, é esperado que doenças de estágio inicial semelhante (\textit{Early
+blight} e \textit{Late blight}) apresentem sobreposição de confusão, já que ambas se manifestam
+como lesões escuras na folha, distinguíveis principalmente por padrões mais sutis de textura e
+borda que um modelo compacto, com capacidade representacional limitada, pode não capturar
+integralmente.
+
+Os exemplos visuais de erro (Figura~\ref{fig:erros}) indicam que parte das confusões se concentra
+em imagens com iluminação atípica, ângulo de captura incomum ou estágio inicial de lesão.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.90\textwidth]{figuras/exemplos_erros.png}
+  \caption{Exemplos de imagens classificadas incorretamente pelo modelo MobileNetV2.}
+  \label{fig:erros}
+\end{figure}
+\FloatBarrier
+
+Essas são condições mais próximas do que um produtor fotografaria em campo do que das condições
+controladas do PlantVillage.
+
+\subsection{Limitações}
+
+Três limitações merecem destaque. Primeiro, o PlantVillage foi coletado em laboratório (fundo
+neutro, iluminação controlada), então a acurácia reportada tende a ser otimista frente a fotos
+reais de celular no campo, limitação já apontada na literatura para o dataset original
+\cite{mohanty2016}. Segundo, a validação em hardware móvel real foi tentada via um app Android
+baseado na TensorFlow Lite Task Library, mas bloqueada por incompatibilidade da biblioteca
+\texttt{tflite-support} com o Python do ambiente de treinamento (Google Colab, Python 3.13); essa
+limitação é operacional, não conceitual, mas a validação empírica de inferência em hardware real
+fica como trabalho futuro. Terceiro, o treinamento estendido foi conduzido por 50 épocas, e não
+pelas 100 originalmente planejadas, por limitação de tempo no ambiente; ainda assim, já foi
+suficiente para revelar a inversão de desempenho discutida na Seção 5.
+
+\section{Conclusão}
+
+Este trabalho avaliou a viabilidade de classificação de doenças foliares em dispositivos móveis,
+comparando uma CNN treinada do zero com uma MobileNetV2 ajustada por transfer learning, restrita a
+três culturas comuns entre pequenos produtores (batata, pimentão e milho), em duas rodadas de
+treinamento (15 e 50 épocas). A vantagem em acurácia bruta dependeu do tempo de treinamento: a
+MobileNetV2 venceu na rodada inicial (96,60\% contra 93,61\%), mas o baseline assumiu a liderança
+na rodada estendida (97,83\% contra 95,95\%). Apesar dessa inversão, a conclusão central permanece
+válida e mais robusta: o tamanho de armazenamento, não a acurácia bruta isolada, é o fator
+decisivo para viabilidade em smartphones comuns. Com 127,88~MB, o baseline é impraticável para
+distribuição offline, independentemente de sua acurácia. Já a MobileNetV2 quantizada ocupa apenas
+2,42~MB mantendo 94,00\% de acurácia, mais de 50 vezes menor que o baseline, evidenciando que
+modelos viáveis para uso offline em smartphones comuns são tecnicamente alcançáveis, e que a
+escolha de arquitetura para deployment móvel deve priorizar custo de armazenamento sobre acurácia
+bruta isolada.
+
+Como trabalhos futuros, destacam-se: (i) estender o treinamento para pelo menos 100 épocas,
+verificando se a tendência observada entre 15 e 50 épocas se mantém; (ii) validar o tempo de
+inferência em hardware móvel real; (iii) ampliar o dataset com fotos de campo, reduzindo o
+\textit{gap} entre laboratório e uso real; (iv) realizar \textit{fine-tuning} parcial das camadas
+convolucionais da MobileNetV2; e (v) estender a comparação a outras arquiteturas leves, como
+EfficientNet-Lite e MobileNetV3.
+
+\bibliographystyle{sbc}
+\bibliography{sbc-template}
+
+\end{document}

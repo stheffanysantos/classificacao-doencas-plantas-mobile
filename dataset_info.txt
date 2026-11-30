@@ -1,0 +1,39 @@
+Informações do dataset PlantVillage (via tfds.load('plant_village')):
+
+Nome completo: plant_village/1.0.2
+Descrição: 54.303 imagens de folhas saudáveis e doentes, divididas em 38 categorias
+por espécie e doença.
+
+Nota do TFDS: o dataset original não está mais disponível na fonte original
+(plantvillage.org); esta versão vem de uma republicação usada em um artigo que
+utilizou o mesmo dataset. Imagens com o rótulo "Background_without_leaves" foram
+removidas, pois não estavam presentes no dataset original.
+
+Artigo original: https://arxiv.org/abs/1511.08060
+URL do dataset: https://data.mendeley.com/datasets/tywbtsjrjv/1
+
+Tamanho de download: 827.82 MiB
+Tamanho total gerado: 815.37 MiB
+Formato dos arquivos: TFRecord
+Total de exemplos: 54.303 (split único "train", dividido 80/20 neste trabalho)
+
+Features:
+  - image: Image(shape=(None, None, 3), dtype=uint8)
+  - image/filename: Text
+  - label: ClassLabel(num_classes=38)
+
+Citação (BibTeX):
+@article{DBLP:journals/corr/HughesS15,
+  author    = {David P. Hughes and Marcel Salath\'{e}},
+  title     = {An open access repository of images on plant health to enable the
+               development of mobile disease diagnostics through machine
+               learning and crowdsourcing},
+  journal   = {CoRR},
+  volume    = {abs/1511.08060},
+  year      = {2015},
+  url       = {http://arxiv.org/abs/1511.08060}
+}
+
+--------------------------------------------------------------------
+Recorte usado neste trabalho: filtrado para 9 classes (batata, pimentão, milho).
+Resultado: 6.773 imagens de treino, 1.705 imagens de teste.

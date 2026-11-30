@@ -1,0 +1,7 @@
+tensorflow
+tensorflow-datasets
+importlib_resources
+psutil
+pandas
+scikit-learn
+matplotlib

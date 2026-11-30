@@ -1,0 +1,4 @@
+Modelo,Parâmetros,Tamanho (MB),Acurácia (validação/teste)
+CNN Baseline (do zero),"11,170,121",127.88,97.83%
+MobileNetV2 (transfer learning),"2,269,513",9.3,95.95%
+MobileNetV2 Quantizado (TFLite int8),"2,269,513",2.42,94.00%

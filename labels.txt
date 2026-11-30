@@ -1,0 +1,9 @@
+Corn___Cercospora_leaf_spot Gray_leaf_spot
+Corn___Common_rust
+Corn___healthy
+Corn___Northern_Leaf_Blight
+Pepper,_bell___Bacterial_spot
+Pepper,_bell___healthy
+Potato___Early_blight
+Potato___healthy
+Potato___Late_blight
